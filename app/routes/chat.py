@@ -3,7 +3,7 @@ import json
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from app.config import DEFAULT_MODEL, MAX_CONTEXT_TOKENS
+from app.config import DEFAULT_MODEL
 from app.models.schemas import ChatRequest, ChatResponse, TokenUsage
 from app.services import llm_client
 from app.services.session_manager import session_manager
@@ -50,7 +50,7 @@ def chat(request: ChatRequest):
         session = session_manager.create_session(model)
 
     # Build context-aware messages
-    messages, current_tokens = session_manager.build_messages(session.id)
+    messages, current_tokens, max_budget = session_manager.build_messages(session.id)
     messages.append({"role": "user", "content": request.text})
 
     # Call LLM
@@ -76,7 +76,7 @@ def chat(request: ChatRequest):
         response=response_text,
         token_usage=TokenUsage(
             used=current_tokens + turn_tokens,
-            max=MAX_CONTEXT_TOKENS,
+            max=max_budget,
         ),
     )
 
@@ -97,7 +97,7 @@ def chat_stream(request: ChatRequest):
     session_id = session.id
 
     # Build context-aware messages
-    messages, current_tokens = session_manager.build_messages(session_id)
+    messages, current_tokens, max_budget = session_manager.build_messages(session_id)
     messages.append({"role": "user", "content": request.text})
 
     def event_stream():
@@ -132,7 +132,7 @@ def chat_stream(request: ChatRequest):
                 "session_name": session.name,
                 "token_usage": {
                     "used": current_tokens + turn_tokens,
-                    "max": MAX_CONTEXT_TOKENS,
+                    "max": max_budget,
                 },
             }
         )

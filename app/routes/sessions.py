@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
-from app.config import MAX_CONTEXT_TOKENS
+from app.config import get_model_limit
 from app.models.schemas import (
     ChatTurnSchema,
     SessionDetail,
@@ -43,6 +43,8 @@ def get_session(session_id: str):
         for turn in session.history
     ]
 
+    budget = int(get_model_limit(session.model) * 0.7)
+
     return SessionDetail(
         id=session.id,
         name=session.name,
@@ -51,6 +53,6 @@ def get_session(session_id: str):
         history=history,
         token_usage=TokenUsage(
             used=session.total_tokens,
-            max=MAX_CONTEXT_TOKENS,
+            max=budget,
         ),
     )

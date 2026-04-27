@@ -20,3 +20,4 @@ class Session:
     created_at: datetime = field(default_factory=datetime.now)
     history: list[ChatTurn] = field(default_factory=list)
     total_tokens: int = 0
+    summary_prefix: str = ""

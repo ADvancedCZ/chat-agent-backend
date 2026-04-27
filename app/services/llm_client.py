@@ -37,6 +37,36 @@ def chat_stream(
             yield text
 
 
+def summarize_history(turns: list) -> str:
+    """Summarize a list of ChatTurn objects to preserve context."""
+    if not turns:
+        return ""
+    
+    lines = []
+    for turn in turns:
+        lines.append(f"User: {turn.request}")
+        lines.append(f"Assistant: {turn.response}")
+    
+    history_text = "\n".join(lines)
+    prompt = (
+        "You are an AI tasked with summarizing older parts of a conversation to save token space. "
+        "Create a concise, detailed summary of the exchange below. Retain key facts, names, or preferences "
+        "mentioned by the user.\n\n"
+        f"Conversation:\n{history_text}"
+    )
+    
+    try:
+        response = _client.messages.create(
+            model="deepseek-chat", # use cheaper model for summarization
+            max_tokens=300,
+            messages=[{"role": "user", "content": prompt}]
+        )
+        return response.content[0].text.strip()
+    except Exception:
+        # Fallback if summarization fails
+        return "(Summary generation failed, some context was dropped)"
+
+
 def generate_session_name(first_message: str) -> str:
     """Generate a short session name based on the first user message."""
     prompt = (
@@ -44,12 +74,15 @@ def generate_session_name(first_message: str) -> str:
         "the following message. Output ONLY the name, nothing else.\n\n"
         f'Message: "{first_message}"'
     )
-    response = _client.messages.create(
-        model="deepseek-chat",
-        max_tokens=30,
-        messages=[{"role": "user", "content": prompt}],
-    )
-    return response.content[0].text.strip().strip('"')
+    try:
+        response = _client.messages.create(
+            model="deepseek-chat",
+            max_tokens=30,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return response.content[0].text.strip().strip('"')
+    except Exception:
+        return "New Chat"
 
 
 def evaluate_topic_change(
@@ -69,14 +102,13 @@ def evaluate_topic_change(
     # Only send last 3 messages for cost efficiency
     trimmed = recent_messages[-3:]
 
-    response = _client.messages.create(
-        model="deepseek-chat",
-        max_tokens=50,
-        system=system,
-        messages=trimmed,
-    )
-
     try:
+        response = _client.messages.create(
+            model="deepseek-chat",
+            max_tokens=50,
+            system=system,
+            messages=trimmed,
+        )
         return json.loads(response.content[0].text)
-    except (json.JSONDecodeError, IndexError):
+    except Exception:
         return {"same_topic": True, "name": current_name}
